@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Seilkart</title>
+  <meta name="description" content="Seilskip langs norskekysten i sanntid, med spor for de siste 14 døgnene. AIS-data fra Kystverket, levert av BarentsWatch.">
+  <meta name="theme-color" content="#E6EEF3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0D1922" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip" href="#list-open">Hopp til liste over seilskip</a>
+
+  <div id="map" role="application" aria-label="Kart over seilskip langs norskekysten"></div>
+
+  <div id="demo-banner" class="banner" hidden>
+    <strong>Demodata:</strong> fartøyene er simulert og finnes ikke.
+  </div>
+
+  <!-- Søk (F-4) -->
+  <div class="search" role="search">
+    <button class="search-toggle icon-btn" type="button" aria-label="Søk" aria-expanded="false" aria-controls="search-box">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+    </button>
+    <div id="search-box" class="search-box">
+      <label class="visually-hidden" for="search-input">Søk på navn, MMSI, IMO eller kallesignal</label>
+      <input id="search-input" type="search" autocomplete="off" spellcheck="false"
+             placeholder="Søk på navn eller MMSI" role="combobox" aria-autocomplete="list"
+             aria-expanded="false" aria-controls="search-results">
+      <ul id="search-results" class="search-results" role="listbox" hidden></ul>
+      <p id="search-empty" class="search-empty" hidden></p>
+    </div>
+  </div>
+
+  <!-- Verktøylinje -->
+  <nav class="toolbar" aria-label="Verktøy">
+    <button id="btn-filters" class="tool" type="button" aria-haspopup="dialog" aria-controls="filters">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      <span class="tool-label">Filtre</span><span id="filter-badge" class="badge" hidden></span>
+    </button>
+    <button id="list-open" class="tool" type="button" aria-controls="list-panel">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
+      <span class="tool-label">Liste</span>
+    </button>
+    <button id="btn-legend" class="tool" type="button" aria-controls="legend" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+      <span class="tool-label">Tegnforklaring</span>
+    </button>
+    <button id="btn-sea" class="tool" type="button" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15c2 0 2-1.5 4.5-1.5S10 15 12 15s2-1.5 4.5-1.5S19 15 21 15M3 19c2 0 2-1.5 4.5-1.5S10 19 12 19s2-1.5 4.5-1.5S19 19 21 19M12 3v8M8 7l4-4 4 4"/></svg>
+      <span class="tool-label">Sjøkart</span>
+    </button>
+    <button id="btn-theme" class="tool" type="button" aria-label="Bytt mellom lyst og mørkt kart">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg>
+      <span class="tool-label">Mørk</span>
+    </button>
+    <button id="btn-about" class="tool" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>
+      <span class="tool-label">Om dataene</span>
+    </button>
+  </nav>
+
+  <!-- Detaljpanel (F-5, F-6) -->
+  <aside id="panel" class="panel sheet" aria-labelledby="panel-title" hidden data-height="half">
+    <button class="sheet-handle" type="button" aria-label="Endre høyde på panelet"><span></span></button>
+    <div class="panel-head">
+      <div>
+        <h2 id="panel-title" class="title"></h2>
+        <p id="panel-sub" class="sub"></p>
+      </div>
+      <button id="panel-close" class="icon-btn" type="button" aria-label="Lukk detaljer (Esc)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="panel-body">
+      <div id="panel-big" class="big-numbers"></div>
+      <dl id="panel-voyage" class="facts"></dl>
+      <dl id="panel-dims" class="facts"></dl>
+
+      <section class="track-section" aria-labelledby="track-h">
+        <h3 id="track-h">Spor</h3>
+        <div class="timeseg" role="radiogroup" aria-label="Tidsrom for spor">
+          <button type="button" role="radio" data-hours="6">6 t</button>
+          <button type="button" role="radio" data-hours="24" aria-checked="true">24 t</button>
+          <button type="button" role="radio" data-hours="72">3 døgn</button>
+          <button type="button" role="radio" data-hours="168">7 døgn</button>
+          <button type="button" role="radio" data-hours="336">14 døgn</button>
+        </div>
+        <p id="track-info" class="muted small" aria-live="polite"></p>
+        <div class="speed-scale" aria-label="Fartsskala for sporet">
+          <span class="s1">&lt;2</span><span class="s2">2–4</span><span class="s3">4–7</span><span class="s4">7–10</span><span class="s5">&gt;10</span><em>kn</em>
+        </div>
+        <button id="track-dark" type="button" class="link-btn">Vis sporet på mørkt kart</button>
+      </section>
+
+      <dl id="panel-ids" class="facts mono"></dl>
+      <p id="panel-source" class="muted small"></p>
+    </div>
+  </aside>
+
+  <!-- Filtre (F-9) -->
+  <section id="filters" class="popover sheet-full" role="dialog" aria-modal="false" aria-labelledby="filters-h" hidden>
+    <div class="popover-head">
+      <h2 id="filters-h">Filtre</h2>
+      <button class="icon-btn" type="button" data-close aria-label="Lukk filtre">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <fieldset>
+      <legend>Fartøy</legend>
+      <label><input type="checkbox" name="type" value="seil"> Seilskip</label>
+      <label><input type="checkbox" name="type" value="fritid"> Fritidsfartøy</label>
+      <label><input type="checkbox" name="type" value="andre"> Andre fartøy</label>
+    </fieldset>
+    <fieldset>
+      <legend>Status</legend>
+      <label><input type="checkbox" name="status" value="underveis"> Underveis</label>
+      <label><input type="checkbox" name="status" value="fortoyd"> Fortøyd eller ankret</label>
+    </fieldset>
+    <fieldset>
+      <legend>Alder på posisjon</legend>
+      <label><input type="radio" name="age" value="30"> Inntil 30 min</label>
+      <label><input type="radio" name="age" value="120"> Inntil 2 t</label>
+      <label><input type="radio" name="age" value="1440"> Inntil 24 t</label>
+    </fieldset>
+    <fieldset>
+      <legend>Lengde</legend>
+      <label for="len-min">Minst <output id="len-out" for="len-min">alle</output></label>
+      <input id="len-min" type="range" min="0" max="150" step="5">
+    </fieldset>
+    <div class="popover-foot">
+      <button id="filters-reset" type="button" class="btn">Nullstill</button>
+      <button type="button" class="btn primary" data-close>Vis kartet</button>
+    </div>
+  </section>
+
+  <!-- Liste over synlige seilskip (tilgjengelighet) -->
+  <section id="list-panel" class="popover list-pop sheet-full" role="dialog" aria-labelledby="list-h" hidden>
+    <div class="popover-head">
+      <h2 id="list-h">Seilskip i utsnittet</h2>
+      <button class="icon-btn" type="button" data-close aria-label="Lukk liste">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div class="table-wrap">
+      <table class="vessel-table">
+        <thead><tr><th scope="col">Navn</th><th scope="col">Fart</th><th scope="col">Kurs</th><th scope="col">Alder</th></tr></thead>
+        <tbody id="list-body"></tbody>
+      </table>
+    </div>
+    <p id="list-empty" class="muted small" hidden>Ingen seilskip i utsnittet med dagens filtre.</p>
+  </section>
+
+  <!-- Tegnforklaring -->
+  <section id="legend" class="legend" aria-labelledby="legend-h">
+    <div class="legend-head">
+      <h2 id="legend-h">Tegnforklaring</h2>
+      <button class="icon-btn small" type="button" data-close aria-label="Lukk tegnforklaring">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <ul>
+      <li><span class="lg-icon" data-icon="seil"></span> Seilskip underveis</li>
+      <li><span class="lg-icon" data-icon="seil-moored"></span> Seilskip fortøyd eller ankret</li>
+      <li><span class="lg-icon" data-icon="seil-old"></span> Gammel posisjon (over 2 t)</li>
+      <li><span class="lg-icon" data-icon="fritid"></span> Fritidsfartøy</li>
+      <li><span class="lg-icon" data-icon="annet"></span> Andre fartøy</li>
+    </ul>
+  </section>
+
+  <!-- Statuslinje (F-13) -->
+  <footer class="statusbar" aria-live="polite">
+    <span id="status-count" class="status-count">– seilskip i utsnittet</span>
+    <span id="status-conn" class="status-conn"><span class="dot" aria-hidden="true"></span><span class="txt">Kobler til …</span></span>
+  </footer>
+
+  <!-- Om dataene (F-14) -->
+  <dialog id="about" aria-labelledby="about-h">
+    <form method="dialog" class="dialog-inner">
+      <h2 id="about-h">Om dataene</h2>
+      <p class="lead"><strong>Kartet viser seilfartøy over 45 meter.</strong> Mindre seil- og fritidsbåter er ikke med i de åpne AIS-dataene.</p>
+      <p>Seilkart viser skip som sender AIS-signaler langs norskekysten. Seilfartøy (AIS-type 36) vises i oransje. Andre fartøy kan slås på i filtrene og vises dempet.</p>
+      <h3>Hvor ferske er dataene?</h3>
+      <p>Skip sender posisjon med ulike intervaller, fra hvert annet sekund til hvert tredje minutt, og dekningen fra land rekker 40–60 nautiske mil. Hver posisjon viser derfor hvor gammel den er. Ikonet blekner etter 30 minutter, vises som omriss etter 2 timer og skjules etter 24 timer.</p>
+      <h3>Historikk</h3>
+      <p>Spor kan vises for de siste 14 døgnene. Lenger tilbake finnes ikke i det åpne API-et.</p>
+      <h3>Kilder og lisens</h3>
+      <p>AIS-data: Kystverket, levert av <a href="https://www.barentswatch.no/" rel="noopener" target="_blank">BarentsWatch</a>, under <a href="https://data.norge.no/nlod/no/2.0/" rel="noopener" target="_blank">Norsk lisens for offentlige data (NLOD)</a>. Bakgrunnskart: © Kartverket. Seilkart er ikke laget av BarentsWatch eller Kystverket.</p>
+      <h3>Personvern</h3>
+      <p>Appen har ingen innlogging og ingen sporingskapsler. Innstillinger som filtre lagres bare i nettleseren din.</p>
+      <p id="about-demo" class="note" hidden><strong>Demomodus:</strong> serveren mangler BarentsWatch-nøkler, så fartøyene du ser nå er simulert.</p>
+      <div class="dialog-foot"><button class="btn primary" value="ok">Den er grei</button></div>
+    </form>
+  </dialog>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

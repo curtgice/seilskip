@@ -1,0 +1,19 @@
+# Render Blueprint: oppretter én webtjeneste fra dette repoet.
+# Hemmelighetene legges inn i Render-dashbordet (sync: false), aldri i repoet.
+services:
+  - type: web
+    name: seilkart
+    runtime: node
+    region: frankfurt
+    plan: starter          # bytt til "free" for gratis prøving (sover etter 15 min uten trafikk)
+    buildCommand: "true"
+    startCommand: node server/index.js
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: BW_CLIENT_ID
+        sync: false
+      - key: BW_CLIENT_SECRET
+        sync: false

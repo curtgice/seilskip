@@ -1,0 +1,14 @@
+{
+  "name": "seilkart",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Seilskip langs norskekysten – webapp med egen server mot BarentsWatch sitt AIS-API",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server/index.js",
+    "demo": "DEMO=1 node server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}
